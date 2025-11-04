@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulación: Filósofos Comensales</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    text-align: center;
+    background: linear-gradient(to right, #e0eafc, #cfdef3);
+    transition: background 1s;
+}
+h1 { margin-top: 20px; }
+
+#philosophers-container {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 30px;
+    gap: 20px;
+}
+.philosopher {
+    border: 2px solid #333;
+    border-radius: 15px;
+    padding: 15px;
+    width: 150px;
+    transition: transform 0.3s, background-color 0.3s;
+}
+.philosopher.pensando { background-color: #fffbe6; }
+.philosopher.comiendo { background-color: #e6ffe6; transform: scale(1.05); }
+.philosopher.esperando { background-color: #ffe6e6; }
+
+.name { font-weight: bold; margin-bottom: 10px; }
+
+.sticks {
+    display: flex;
+    justify-content: space-around;
+    margin: 5px 0;
+}
+.stick {
+    width: 10px;
+    height: 40px;
+    background-color: #999;
+    border-radius: 5px;
+}
+.stick.comiendo { background-color: #2ecc71; }
+
+.status { font-size: 14px; margin-top: 5px; }
+
+#controls {
+    margin-top: 25px;
+}
+input[type="text"] {
+    width: 60%;
+    padding: 8px;
+    border-radius: 5px;
+}
+button {
+    padding: 8px 12px;
+    border: none;
+    border-radius: 5px;
+    margin-left: 5px;
+    background-color: #4facfe;
+    color: white;
+    cursor: pointer;
+}
+button:hover { background-color: #00c3ff; }
+
+#command-log {
+    margin-top: 20px;
+    text-align: left;
+    width: 80%;
+    height: 150px;
+    margin-left: auto;
+    margin-right: auto;
+    border: 1px solid #ccc;
+    border-radius: 10px;
+    padding: 10px;
+    background: #f8f8f8;
+    overflow-y: auto;
+    font-size: 14px;
+}
+
+#stats {
+    margin-top: 25px;
+    text-align: left;
+    width: 80%;
+    margin-left: auto;
+    margin-right: auto;
+}
+.stat-bar {
+    height: 20px;
+    background: #ddd;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 5px;
+}
+.stat-fill {
+    height: 100%;
+    width: 0;
+    transition: width 0.5s;
+}
+#bar-comiendo { background-color: #2ecc71; }
+#bar-pensando { background-color: #f1c40f; }
+#bar-esperando { background-color: #e74c3c; }
+
+#ai-suggestions {
+    margin-top: 20px;
+    font-style: italic;
+}
+</style>
+</head>
+<body>
+<h1>🍽️ Simulación: Filósofos Comensales</h1>
+
+<div id="philosophers-container"></div>
+
+<div id="controls">
+    <input type="text" id="command-input" placeholder="Ejemplo: filosofo 2 come y filosofo 4 come">
+    <button onclick="assistant.sendCommand()">Enviar</button>
+    <button onclick="assistant.startVoiceCommand()">🎤 Voz</button>
+</div>
+
+<div id="command-log"></div>
+
+<div id="stats">
+    <h3>📊 Estadísticas:</h3>
+    <div>Comiendo: <span id="count-comiendo">0</span></div>
+    <div class="stat-bar"><div id="bar-comiendo" class="stat-fill"></div></div>
+    <div>Pensando: <span id="count-pensando">0</span></div>
+    <div class="stat-bar"><div id="bar-pensando" class="stat-fill"></div></div>
+    <div>Esperando: <span id="count-esperando">0</span></div>
+    <div class="stat-bar"><div id="bar-esperando" class="stat-fill"></div></div>
+</div>
+
+<div id="ai-suggestions"></div>
+
+<script>
+class Philosopher { constructor(name){ this.name=name; this.estado='pensando'; } }
+function log(msg){ const logDiv=document.getElementById('command-log'); logDiv.innerHTML+=msg+'<br>'; logDiv.scrollTop=logDiv.scrollHeight; }
+function speak(text){ if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(text); u.lang='es-ES'; speechSynthesis.speak(u); } }
+
+const assistant = {
+    philosophers:[
+        new Philosopher('Filósofo 1'),
+        new Philosopher('Filósofo 2'),
+        new Philosopher('Filósofo 3'),
+        new Philosopher('Filósofo 4'),
+        new Philosopher('Filósofo 5')
+    ],
+    ultimaAccion:'',
+
+    render(){
+        const container=document.getElementById('philosophers-container');
+        container.innerHTML='';
+        this.philosophers.forEach((p,i)=>{
+            const div=document.createElement('div');
+            div.className=`philosopher ${p.estado}`;
+            div.id=`philo-${i}`;
+            div.innerHTML=`<div class="name">${p.name}</div>
+                <div class="sticks">
+                    <div class="stick ${p.estado==='comiendo'?'comiendo':''}"></div>
+                    <div class="stick ${p.estado==='comiendo'?'comiendo':''}"></div>
+                </div>
+                <div class="status">${p.estado.toUpperCase()}</div>`;
+            container.appendChild(div);
+        });
+        this.actualizarEstadisticas();
+    },
+
+    actualizarEstadisticas(){
+        const total=this.philosophers.length;
+        const conteo={comiendo:0,pensando:0,esperando:0};
+        this.philosophers.forEach(p=>conteo[p.estado]++);
+        document.getElementById('count-comiendo').textContent=conteo.comiendo;
+        document.getElementById('count-pensando').textContent=conteo.pensando;
+        document.getElementById('count-esperando').textContent=conteo.esperando;
+        document.getElementById('bar-comiendo').style.width=(conteo.comiendo/total*100)+'%';
+        document.getElementById('bar-pensando').style.width=(conteo.pensando/total*100)+'%';
+        document.getElementById('bar-esperando').style.width=(conteo.esperando/total*100)+'%';
+    },
+
+    sendCommand(){
+        const raw=document.getElementById('command-input').value.trim();
+        if(!raw) return;
+        log(`🟢 Comando recibido: ${raw}`);
+        this.processComplexCommand(raw);
+        this.ultimaAccion=raw;
+        document.getElementById('command-input').value='';
+        this.actualizarSugerencias();
+    },
+
+    normalizeText(t){
+        return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+    },
+
+    processComplexCommand(cmd){
+        const fondoMatch = cmd.match(/cambiar fondo\s+([^\s,;]+)/i);
+        if(fondoMatch){
+            const colorRaw = fondoMatch[1].trim();
+            this.setBackground(colorRaw);
+            cmd = cmd.replace(fondoMatch[0], '').trim();
+            if(!cmd) return;
+        }
+
+        const grupos = cmd.split(/\bmientras\b/i).map(g=>g.trim()).filter(Boolean);
+        grupos.forEach(grupo=>{
+            const subgrupos = grupo.split(/\s+y\s+/i).map(s=>s.trim()).filter(Boolean);
+            subgrupos.forEach(sub => this.processCommandGroup(sub));
+        });
+    },
+
+    processCommandGroup(cmd){
+        const lower = this.normalizeText(cmd);
+        let action=null;
+        if(lower.match(/\b(comer|come|comiendo|comen)\b/)) action='comiendo';
+        else if(lower.match(/\b(pensar|piensa|pensando|piensan)\b/)) action='pensando';
+        else if(lower.match(/\b(esperar|espera|esperando|esperan|descansar|descansa|parar|detener)\b/)) action='esperando';
+        else { log(`❌ Acción no reconocida en: "${cmd}"`); return; }
+
+        const targets=[];
+        const regex=/\b(?:filosofo|filoso|f)?\s*([1-5])\b/g;
+        let m;
+        while((m=regex.exec(lower))!==null){ targets.push(parseInt(m[1],10)-1); }
+
+        if(lower.includes('todos')) for(let i=0;i<this.philosophers.length;i++) targets.push(i);
+
+        const uniqueTargets=[...new Set(targets)];
+        if(uniqueTargets.length===0){ log(`⚠️ No se encontró ningún filósofo en: "${cmd}"`); return; }
+
+        uniqueTargets.forEach(i=>{
+            if(i<0||i>=this.philosophers.length){
+                log(`⚠️ Índice fuera de rango: ${i+1}`);
+                return;
+            }
+            this.philosophers[i].estado=action;
+            log(`✅ ${this.philosophers[i].name} ahora está ${action}`);
+            speak(`${this.philosophers[i].name} ahora está ${action}`);
+        });
+        this.render();
+    },
+
+    startVoiceCommand(){
+        const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
+        if(!SpeechRec){ alert('Tu navegador no soporta reconocimiento de voz'); return; }
+        const r=new SpeechRec();
+        r.lang='es-ES'; r.interimResults=false; r.maxAlternatives=1;
+        r.start();
+        log('🎤 Escuchando comando de voz...');
+        r.onresult=(e)=>{
+            const t=e.results[0][0].transcript;
+            log(`🗣️ Comando de voz recibido: ${t}`);
+            this.processComplexCommand(t);
+            this.ultimaAccion=t;
+            this.actualizarSugerencias();
+        };
+        r.onerror=(e)=>{ log('❌ Error en reconocimiento de voz: '+(e.error||JSON.stringify(e))); };
+    },
+
+    actualizarSugerencias(){
+        const s=[
+            "filosofo 1 come",
+            "filosofo 2 piensa",
+            "filosofo 3 espera",
+            "filosofo 2 come y filosofo 4 come",
+            "todos piensan",
+            "todos comen",
+            "todos esperan",
+            "cambiar fondo rojo",
+            "cambiar fondo azul"
+        ];
+        const r=s.sort(()=>Math.random()-0.5).slice(0,3);
+        document.getElementById('ai-suggestions').innerHTML="💡 Sugerencias IA:<br>• "+r.join('<br>• ');
+    },
+
+    setBackground(color){
+        const map={
+            rojo:'linear-gradient(to right, #ff7e7e, #ff6b6b)',
+            azul:'linear-gradient(to right, #4facfe, #00f2fe)',
+            verde:'linear-gradient(to right, #a8ff78, #78ffd6)',
+            negro:'#111',
+            blanco:'#ffffff'
+        };
+        const c=color.toLowerCase();
+        if(map[c]) document.body.style.background=map[c];
+        else document.body.style.background=color;
+        log(`🎨 Color de fondo cambiado a ${color}`);
+        speak(`Color de fondo cambiado a ${color}`);
+    }
+};
+
+assistant.render();
+assistant.actualizarSugerencias();
+</script>
+</body>
+</html>
